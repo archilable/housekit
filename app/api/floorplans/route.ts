@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { put } from '@vercel/blob'
-import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
+import { requireUser, requireHouseAccess } from '@/lib/apiAuth'
 import { randomBytes } from 'crypto'
 function createId() { return randomBytes(12).toString('base64url') }
 
 const MAX_SIZE = 20 * 1024 * 1024 // 20MB
 
 export async function POST(req: NextRequest) {
-  const session = await auth()
-  if (!session?.user?.id) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  const authz = await requireUser()
+  if (!authz.ok) return authz.error
 
   const formData = await req.formData()
   const file = formData.get('file') as File | null
@@ -18,6 +18,9 @@ export async function POST(req: NextRequest) {
 
   if (!file || !houseId || !name) return NextResponse.json({ error: 'missing fields' }, { status: 400 })
   if (file.size > MAX_SIZE) return NextResponse.json({ error: '파일 크기는 20MB 이하여야 합니다' }, { status: 400 })
+
+  const denied = await requireHouseAccess(authz.userId, houseId)
+  if (denied) return denied
 
   const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
   const isPdf = ext === 'pdf'

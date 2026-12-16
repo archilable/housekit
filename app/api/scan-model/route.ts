@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireUser } from '@/lib/apiAuth'
 
 const MODELS = [
   'google/gemini-2.0-flash-lite',
@@ -40,6 +41,9 @@ async function tryModel(model: string, mediaType: string, base64Data: string): P
 }
 
 export async function POST(req: NextRequest) {
+  const authz = await requireUser()
+  if (!authz.ok) return authz.error
+
   try {
     const { imageBase64 } = await req.json()
     if (!imageBase64) return NextResponse.json({ error: 'no image' }, { status: 400 })

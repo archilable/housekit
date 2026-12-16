@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireUser } from '@/lib/apiAuth'
 
 export async function POST(req: NextRequest) {
+  const authz = await requireUser()
+  if (!authz.ok) return authz.error
+
   try {
     const { imageBase64, mediaType } = await req.json()
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/db'
 import { invalidateHouseCache } from '@/lib/houseData'
+import { requireUser, requireHouseAccess } from '@/lib/apiAuth'
 
 // 서버 레벨 중복 요청 방지 (houseId → 마지막 요청 시각)
 const g = globalThis as any
@@ -9,8 +10,16 @@ if (!g.__doctorInFlight) g.__doctorInFlight = new Map<string, number>()
 const inFlight = g.__doctorInFlight as Map<string, number>
 
 export async function POST(req: NextRequest) {
+  const authz = await requireUser()
+  if (!authz.ok) return authz.error
+
   try {
     const { imageBase64, mediaType, description, houseId } = await req.json()
+
+    if (houseId) {
+      const denied = await requireHouseAccess(authz.userId, houseId)
+      if (denied) return denied
+    }
 
     // 동일 houseId로 10초 이내 중복 요청 차단
     if (houseId) {

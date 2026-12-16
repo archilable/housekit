@@ -1,15 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@/auth'
 import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client'
+import { requireUser, requireHouseAccess, houseIdFromFloorplanPath } from '@/lib/apiAuth'
 
 const ALLOWED = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf']
 
 export async function POST(req: NextRequest) {
-  const session = await auth()
-  if (!session?.user?.id) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  const authz = await requireUser()
+  if (!authz.ok) return authz.error
 
   const { pathname, contentType } = await req.json()
   if (!pathname) return NextResponse.json({ error: 'pathname required' }, { status: 400 })
+
+  const houseId = houseIdFromFloorplanPath(pathname)
+  if (!houseId) return NextResponse.json({ error: 'invalid pathname' }, { status: 400 })
+
+  const denied = await requireHouseAccess(authz.userId, houseId)
+  if (denied) return denied
 
   const types = contentType && ALLOWED.includes(contentType) ? [contentType] : ALLOWED
 
