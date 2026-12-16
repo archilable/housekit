@@ -1,8 +1,10 @@
 import { prisma } from '@/lib/db'
 import Link from 'next/link'
 import UtilityChart from '@/app/components/UtilityChart'
+import StayChart from '@/app/components/StayChart'
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
+import { averageOccupancy, formatKRWFull, monthLong, shiftMonth, type StayMetricLike } from '@/lib/stay'
 
 export const revalidate = 60
 
@@ -15,13 +17,35 @@ export default async function AnalyticsPage() {
     utilities: { orderBy: { month: 'desc' as const }, take: 7 },
     valuation: true,
     _count: { select: { histories: true, inventories: true } },
+    stayMetrics: { orderBy: { month: 'desc' as const }, take: 13 },
   }
 
-  const [ownedHouses, sharedAccess] = await Promise.all([
-    prisma.house.findMany({ where: { userId }, include: houseInclude }),
-    prisma.houseAccess.findMany({ where: { userId }, include: { house: { include: houseInclude } } }),
-  ])
-  const houses = [...ownedHouses, ...sharedAccess.map(a => a.house)]
+  async function loadHousesWithStay() {
+    const [owned, shared] = await Promise.all([
+      prisma.house.findMany({ where: { userId }, include: houseInclude }),
+      prisma.houseAccess.findMany({ where: { userId }, include: { house: { include: houseInclude } } }),
+    ])
+    return [...owned, ...shared.map(a => a.house)]
+  }
+
+  // StayMetric 테이블이 아직 없는 DB에서도 자산·공과금 분석은 그대로 보이도록
+  let stayReady = true
+  let houses: Awaited<ReturnType<typeof loadHousesWithStay>>
+  try {
+    houses = await loadHousesWithStay()
+  } catch {
+    stayReady = false
+    const baseInclude = {
+      utilities: { orderBy: { month: 'desc' as const }, take: 7 },
+      valuation: true,
+      _count: { select: { histories: true, inventories: true } },
+    }
+    const [owned, shared] = await Promise.all([
+      prisma.house.findMany({ where: { userId }, include: baseInclude }),
+      prisma.houseAccess.findMany({ where: { userId }, include: { house: { include: baseInclude } } }),
+    ])
+    houses = [...owned, ...shared.map(a => a.house)].map(h => ({ ...h, stayMetrics: [] as StayMetricLike[] })) as typeof houses
+  }
 
   const fmt = (n: number) => n >= 100000000
     ? `${(n / 100000000).toFixed(1)}억`
@@ -74,6 +98,36 @@ export default async function AnalyticsPage() {
               )
             })}
           </div>
+        </div>
+      )}
+
+      <p style={{ fontSize: 15, color: '#666', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 16 }}>스테이 매출 · 예약률</p>
+
+      {houses.length === 0 ? null : (
+        <div style={{ marginBottom: 8 }}>
+          {(() => {
+            const withStay = houses.filter(h => ((h.stayMetrics as StayMetricLike[] | undefined)?.length ?? 0) > 0)
+            const monthTotals = withStay
+              .map(h => ((h.stayMetrics as StayMetricLike[]) ?? []).find(m => m.month === thisMonth))
+              .filter(Boolean) as StayMetricLike[]
+            if (withStay.length > 1 && monthTotals.length > 0) {
+              const total = monthTotals.reduce((sum, m) => sum + m.revenue, 0)
+              return (
+                <div style={{ background: '#0d1a2e', border: '0.5px solid #1e3a5f', borderRadius: 14, padding: 16, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div>
+                    <p style={{ fontSize: 13, color: '#60a5fa', marginBottom: 4 }}>{monthLong(thisMonth)} 전체 매출</p>
+                    <p style={{ fontSize: 22, fontWeight: 600, color: '#fff' }}>{formatKRWFull(total)}</p>
+                  </div>
+                  <p style={{ fontSize: 13, color: '#555', textAlign: 'right' }}>{monthTotals.length}개 집 기록</p>
+                </div>
+              )
+            }
+            return null
+          })()}
+
+          {houses.map(house => (
+            <StayHouseCard key={house.id} house={house} thisMonth={thisMonth} stayReady={stayReady} />
+          ))}
         </div>
       )}
 
@@ -167,6 +221,101 @@ export default async function AnalyticsPage() {
           )
         })
       )}
+    </div>
+  )
+}
+
+/** 집 한 채의 스테이 매출·예약률 카드 */
+function StayHouseCard({ house, thisMonth, stayReady }: { house: any; thisMonth: string; stayReady: boolean }) {
+  const metrics: StayMetricLike[] = [...((house.stayMetrics as StayMetricLike[] | undefined) ?? [])]
+    .sort((a, b) => a.month.localeCompare(b.month))
+
+  const manageLink = (
+    <Link href={`/houses/${house.id}/stay`} style={{ fontSize: 14, color: '#60a5fa', textDecoration: 'none', background: '#0d1a2e', padding: '6px 12px', borderRadius: 8, border: '0.5px solid #1e3a5f', flexShrink: 0 }}>
+      {metrics.length > 0 ? '관리' : '입력하기'}
+    </Link>
+  )
+
+  if (metrics.length === 0) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#111118', border: '0.5px solid #1e1e28', borderRadius: 14, padding: '14px 16px', marginBottom: 8 }}>
+        <div style={{ minWidth: 0 }}>
+          <p style={{ fontSize: 15, color: '#aaa', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{house.address}</p>
+          <p style={{ fontSize: 13, color: '#555', marginTop: 3 }}>
+            {stayReady ? '스테이 매출 기록이 없어요' : '스테이 기록을 아직 불러올 수 없어요'}
+          </p>
+        </div>
+        {manageLink}
+      </div>
+    )
+  }
+
+  const thisMonthRow = metrics.find(m => m.month === thisMonth)
+  const prevMonthRow = metrics.find(m => m.month === shiftMonth(thisMonth, -1))
+  const diff = thisMonthRow && prevMonthRow ? thisMonthRow.revenue - prevMonthRow.revenue : null
+  const last6 = metrics.filter(m => m.month >= shiftMonth(thisMonth, -5))
+  const last12 = metrics.filter(m => m.month >= shiftMonth(thisMonth, -11))
+  const revenue6 = last6.reduce((sum, m) => sum + m.revenue, 0)
+  const revenue12 = last12.reduce((sum, m) => sum + m.revenue, 0)
+  const avgOcc = averageOccupancy(last6)
+
+  return (
+    <div style={{ marginBottom: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+        <div style={{ minWidth: 0 }}>
+          <p style={{ fontSize: 17, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{house.address}</p>
+          <p style={{ fontSize: 13, color: '#555', marginTop: 2 }}>{house.houseType} · 스테이</p>
+        </div>
+        {manageLink}
+      </div>
+
+      {/* 이번달 vs 전월 */}
+      <div style={{ background: '#0d1a2e', border: '0.5px solid #1e3a5f', borderRadius: 14, padding: 16, marginBottom: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+          <div>
+            <p style={{ fontSize: 13, color: '#60a5fa', marginBottom: 4 }}>{thisMonthRow ? `${monthLong(thisMonth)} 매출` : '이번달 매출'}</p>
+            <p style={{ fontSize: thisMonthRow ? 26 : 17, fontWeight: thisMonthRow ? 600 : 400, color: thisMonthRow ? '#fff' : '#777' }}>
+              {thisMonthRow ? formatKRWFull(thisMonthRow.revenue) : '기록 없음'}
+            </p>
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            {diff != null ? (
+              <>
+                <p style={{ fontSize: 13, color: '#555', marginBottom: 4 }}>전월 대비</p>
+                <p style={{ fontSize: 17, fontWeight: 500, color: diff >= 0 ? '#34d399' : '#f87171' }}>
+                  {diff >= 0 ? '▲ +' : '▼ '}{formatKRWFull(Math.abs(diff))}
+                </p>
+              </>
+            ) : thisMonthRow?.occupancyRate != null ? (
+              <>
+                <p style={{ fontSize: 13, color: '#555', marginBottom: 4 }}>예약률</p>
+                <p style={{ fontSize: 17, fontWeight: 500, color: '#60a5fa' }}>{Math.round(thisMonthRow.occupancyRate)}%</p>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      {/* 누적 · 평균 */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 10 }}>
+        <div style={{ background: '#111118', borderRadius: 12, padding: 12 }}>
+          <p style={{ fontSize: 12, color: '#555', marginBottom: 4 }}>6개월 누적</p>
+          <p style={{ fontSize: 15, fontWeight: 600, color: '#fbbf24' }}>{revenue6 > 0 ? formatKRWFull(revenue6) : '—'}</p>
+        </div>
+        <div style={{ background: '#111118', borderRadius: 12, padding: 12 }}>
+          <p style={{ fontSize: 12, color: '#555', marginBottom: 4 }}>12개월 누적</p>
+          <p style={{ fontSize: 15, fontWeight: 600, color: '#fbbf24' }}>{revenue12 > 0 ? formatKRWFull(revenue12) : '—'}</p>
+        </div>
+        <div style={{ background: '#111118', borderRadius: 12, padding: 12 }}>
+          <p style={{ fontSize: 12, color: '#555', marginBottom: 4 }}>평균 예약률</p>
+          <p style={{ fontSize: 15, fontWeight: 600, color: avgOcc != null ? '#60a5fa' : '#333' }}>
+            {avgOcc != null ? `${Math.round(avgOcc)}%` : '—'}
+          </p>
+        </div>
+      </div>
+
+      <StayChart data={metrics} thisMonth={thisMonth} />
+      <div style={{ height: 1, background: '#1e1e28', marginTop: 8 }} />
     </div>
   )
 }
