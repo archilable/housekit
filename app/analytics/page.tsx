@@ -194,14 +194,19 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             }
             return null
           })()}
+        </div>
+      )}
 
+      {/* 웹 방문자 — 월 선택·전체 매출 바로 아래, 개별 집 카드 위 */}
+      <WebVisitorsSection month={selectedMonth} summary={webMonth} ready={webReady} />
+
+      {houses.length === 0 ? null : (
+        <div>
           {houses.map(house => (
             <StayHouseCard key={house.id} house={house} selectedMonth={selectedMonth} stayReady={stayReady} />
           ))}
         </div>
       )}
-
-      <WebVisitorsSection month={selectedMonth} summary={webMonth} ready={webReady} />
 
       <p style={{ fontSize: 15, color: '#666', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 16 }}>공과금 분석</p>
 
@@ -308,7 +313,7 @@ function WebVisitorsSection({ month, summary, ready }: { month: string; summary:
         ? '이 달의 웹 방문자 기록이 없어요'
         : '이 달의 웹 방문자 기록은 2026년 1월부터 있어요'
     return (
-      <section style={{ marginBottom: 28 }}>
+      <section style={{ margin: '16px 0 28px' }}>
         <p style={{ fontSize: 15, color: '#666', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 }}>웹 방문자</p>
         <p style={{ fontSize: 12, color: '#555', marginBottom: 12 }}>아임웹 기간별 분석 · 사이트별 일별 합계</p>
         <div style={{ background: '#111118', border: '0.5px solid #1e1e28', borderRadius: 14, padding: '16px 14px' }}>
@@ -323,7 +328,7 @@ function WebVisitorsSection({ month, summary, ready }: { month: string; summary:
   const rangeLabel = partial ? `${monthNum}/1~${summary.lastDay} 집계` : '월 전체 집계'
 
   return (
-    <section style={{ marginBottom: 28 }}>
+    <section style={{ margin: '16px 0 28px' }}>
       <p style={{ fontSize: 15, color: '#666', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 }}>웹 방문자</p>
       <p style={{ fontSize: 12, color: '#555', marginBottom: 12 }}>아임웹 기간별 분석 · 사이트별 일별 합계</p>
 
