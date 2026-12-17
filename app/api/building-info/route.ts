@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireUser } from '@/lib/apiAuth'
 
 const SERVICE_KEY = process.env.PUBLIC_DATA_API_KEY || ''
 
@@ -16,6 +17,9 @@ function parseJibunAddress(jibunAddress: string) {
 }
 
 export async function GET(req: NextRequest) {
+  const authz = await requireUser()
+  if (!authz.ok) return authz.error
+
   const { searchParams } = new URL(req.url)
   const jibunAddress = searchParams.get('jibunAddress') || ''
 

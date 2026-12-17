@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@libsql/client'
+import { requireAdmin } from '@/lib/apiAuth'
 
 export async function GET() {
+  const authz = await requireAdmin()
+  if (!authz.ok) return authz.error
+
   const client = createClient({
     url: process.env.TURSO_DATABASE_URL!,
     authToken: process.env.TURSO_AUTH_TOKEN!,

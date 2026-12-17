@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireUser } from '@/lib/apiAuth'
 
 async function runValuationAi(address: string, houseType: string, buildYear: number | null, area: number | null, realTrades: any) {
   const age = buildYear ? new Date().getFullYear() - buildYear : null
@@ -72,13 +73,17 @@ ${realTradeText}
 }
 
 export async function POST(req: NextRequest) {
+  const authz = await requireUser()
+  if (!authz.ok) return authz.error
+
   try {
     const { address, houseType, buildYear, area } = await req.json()
     const baseUrl = process.env.NEXTAUTH_URL ?? 'https://www.housekit.kr'
 
+    // /api/realprice도 로그인 세션을 요구하므로 요청의 쿠키를 그대로 전달한다
     const realRes = await fetch(
       `${baseUrl}/api/realprice?address=${encodeURIComponent(address)}&houseType=${encodeURIComponent(houseType)}&area=${area ?? 0}`,
-      { cache: 'no-store' }
+      { cache: 'no-store', headers: { cookie: req.headers.get('cookie') ?? '' } }
     )
     const realTrades = realRes.ok ? await realRes.json() : null
     const result = await runValuationAi(address, houseType, buildYear, area, realTrades)

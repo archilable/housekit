@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireUser } from '@/lib/apiAuth'
 
 
 async function ocrExtract(base64Data: string, mediaType: string): Promise<string> {
@@ -62,6 +63,9 @@ function parseContact(ocrText: string): { name: string; phone: string; company: 
 }
 
 export async function POST(req: NextRequest) {
+  const authz = await requireUser()
+  if (!authz.ok) return authz.error
+
   try {
     const { imageBase64, mediaType } = await req.json()
     if (!imageBase64) return NextResponse.json({ name: '', phone: '', company: '' }, { status: 400 })

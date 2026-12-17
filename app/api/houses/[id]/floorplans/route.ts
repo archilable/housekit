@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
+import { requireUser, requireHouseAccess } from '@/lib/apiAuth'
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await auth()
-  if (!session?.user?.id) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  const authz = await requireUser()
+  if (!authz.ok) return authz.error
+
   const { id } = await params
+  const denied = await requireHouseAccess(authz.userId, id)
+  if (denied) return denied
+
   const floorPlans = await prisma.floorPlan.findMany({
     where: { houseId: id },
     orderBy: { createdAt: 'asc' },

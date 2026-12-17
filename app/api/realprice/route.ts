@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { unstable_cache } from 'next/cache'
+import { requireUser } from '@/lib/apiAuth'
 
 // 법정동코드 앞 5자리 추출 (주소 기반)
 function getLawdCd(address: string): string {
@@ -161,6 +162,9 @@ async function fetchRealPrice(address: string, houseType: string, area: number) 
 }
 
 export async function GET(req: NextRequest) {
+  const authz = await requireUser()
+  if (!authz.ok) return authz.error
+
   const { searchParams } = new URL(req.url)
   const address = searchParams.get('address') || ''
   const houseType = searchParams.get('houseType') || ''
