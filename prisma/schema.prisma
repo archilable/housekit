@@ -190,6 +190,20 @@ model StayMetric {
   @@index([houseId])
 }
 
+// 아임웹 기간별 분석(일별) 웹 방문자·페이지뷰. 사이트별 하루 1행.
+model WebMetric {
+  id        String   @id @default(cuid())
+  siteKey   String   // zeroplace | soohwarim | jocheonmasil | blindwhale | archilable
+  date      String   // "YYYY-MM-DD"
+  visitors  Int      @default(0)
+  pageViews Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([siteKey, date])
+  @@index([siteKey, date])
+}
+
 model History {
   id                   String         @id @default(cuid())
   houseId              String
