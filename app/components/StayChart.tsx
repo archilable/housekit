@@ -2,27 +2,32 @@
 
 import { useState } from 'react'
 import {
-  formatKRW, formatKRWFull, monthShort, monthSeries, shiftMonth, averageOccupancy, thisMonthString,
+  formatKRW, formatKRWFull, monthLong, monthShort, monthSeries, shiftMonth, averageOccupancy, thisMonthString,
   type StayMetricLike,
 } from '@/lib/stay'
 
 interface Props {
   data: StayMetricLike[]
   thisMonth?: string
+  /** 과거 달을 선택해 볼 때 그 달을 창의 끝이자 강조 달로 고정한다. 없으면 기존처럼 이번달 기준. */
+  focusMonth?: string
   defaultWindow?: 6 | 12
 }
 
-export default function StayChart({ data, thisMonth, defaultWindow = 6 }: Props) {
+export default function StayChart({ data, thisMonth, focusMonth, defaultWindow = 6 }: Props) {
   const [windowMonths, setWindowMonths] = useState<6 | 12>(defaultWindow)
 
   const currentMonth = thisMonth ?? thisMonthString()
+  const highlightMonth = focusMonth ?? currentMonth
   const sorted = [...data].sort((a, b) => a.month.localeCompare(b.month))
   const latest = sorted[sorted.length - 1]?.month
 
-  // 창의 끝: 이번달. 단, 데이터가 창보다 모두 과거면 마지막 데이터 달까지 보여준다.
+  // 창의 끝: focusMonth가 있으면 그 달. 없으면 이번달.
+  // 단, 데이터가 창보다 모두 과거면 마지막 데이터 달까지 보여준다.
   const windowStart = shiftMonth(currentMonth, -(windowMonths - 1))
-  const endMonth = latest && latest > currentMonth ? latest : latest && latest < windowStart ? latest : currentMonth
-
+  const endMonth = focusMonth
+    ? focusMonth
+    : latest && latest > currentMonth ? latest : latest && latest < windowStart ? latest : currentMonth
   const byMonth = new Map(sorted.map(d => [d.month, d]))
   const series = monthSeries(endMonth, windowMonths).map(month => {
     const metric = byMonth.get(month) ?? null
@@ -74,8 +79,12 @@ export default function StayChart({ data, thisMonth, defaultWindow = 6 }: Props)
 
   return (
     <div style={{ background: '#111118', border: '0.5px solid #1e1e28', borderRadius: 14, padding: 16, marginBottom: 10 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <p style={{ fontSize: 13, color: '#555' }}>최근 {windowMonths}개월 추이</p>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 }}>
+        <p style={{ fontSize: 13, color: '#555' }}>
+          {focusMonth && focusMonth !== currentMonth
+            ? `${monthLong(focusMonth)} 기준 ${windowMonths}개월 추이`
+            : `최근 ${windowMonths}개월 추이`}
+        </p>
         <div style={{ display: 'flex', gap: 4 }}>
           {([6, 12] as const).map(w => (
             <button
@@ -103,7 +112,7 @@ export default function StayChart({ data, thisMonth, defaultWindow = 6 }: Props)
         ))}
 
         {bars.map((b, i) => {
-          const isCurrent = b.month === currentMonth
+          const isCurrent = b.month === highlightMonth
           const showLabel = b.revenue > 0 && (i === n - 1 || n <= 6 || i % 2 === n % 2)
           return (
             <g key={b.month}>
@@ -140,16 +149,16 @@ export default function StayChart({ data, thisMonth, defaultWindow = 6 }: Props)
         {/* 예약률 점 */}
         {occupancyMonths.map(s => {
           const b = bars.find(x => x.month === s.month)!
-          const isCurrent = b.month === currentMonth
+          const isCurrent = b.month === highlightMonth
           return (
             <circle key={b.month} cx={b.cx} cy={b.rateY!} r={isCurrent ? 4.5 : 3}
               fill={isCurrent ? '#60a5fa' : '#111118'} stroke="#60a5fa" strokeWidth={1.6} />
           )
         })}
 
-        {/* 이번달 예약률 라벨 */}
+        {/* 강조 달 예약률 라벨 */}
         {(() => {
-          const cur = bars.find(b => b.month === currentMonth && b.rateY != null)
+          const cur = bars.find(b => b.month === highlightMonth && b.rateY != null)
           if (!cur) return null
           const y = cur.rateY! - 7 < TOP + 6 ? cur.rateY! + 13 : cur.rateY! - 7
           return (
@@ -170,10 +179,12 @@ export default function StayChart({ data, thisMonth, defaultWindow = 6 }: Props)
           <div style={{ width: 18, height: 2, background: '#60a5fa', borderRadius: 1 }} />
           <span style={{ fontSize: 12, color: '#555' }}>예약률</span>
         </div>
-        {series.some(s => s.month === currentMonth) && (
+        {series.some(s => s.month === highlightMonth) && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
             <div style={{ width: 10, height: 10, borderRadius: 2, background: '#2563eb' }} />
-            <span style={{ fontSize: 12, color: '#60a5fa' }}>이번달</span>
+            <span style={{ fontSize: 12, color: '#60a5fa' }}>
+              {highlightMonth === currentMonth ? '이번달' : `${Number(highlightMonth.slice(5))}월`}
+            </span>
           </div>
         )}
       </div>

@@ -4,20 +4,24 @@ import UtilityChart from '@/app/components/UtilityChart'
 import StayChart from '@/app/components/StayChart'
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
-import { averageOccupancy, formatKRWFull, monthLong, shiftMonth, type StayMetricLike } from '@/lib/stay'
+import { averageOccupancy, formatKRWFull, isValidMonth, monthLong, shiftMonth, thisMonthString, type StayMetricLike } from '@/lib/stay'
 
 export const revalidate = 60
 
-export default async function AnalyticsPage() {
+export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ month?: string | string[] }> }) {
   const session = await auth()
   const userId = session?.user?.id
   if (!userId) redirect('/login')
+
+  const sp = await searchParams
+  const rawMonth = Array.isArray(sp.month) ? sp.month[0] : sp.month
 
   const houseInclude = {
     utilities: { orderBy: { month: 'desc' as const }, take: 7 },
     valuation: true,
     _count: { select: { histories: true, inventories: true } },
-    stayMetrics: { orderBy: { month: 'desc' as const }, take: 13 },
+    // 선택한 과거 달의 6/12개월 창까지 거슬러 볼 수 있게 넉넉히 읽는다
+    stayMetrics: { orderBy: { month: 'desc' as const }, take: 36 },
   }
 
   async function loadHousesWithStay() {
@@ -71,7 +75,17 @@ export default async function AnalyticsPage() {
 
   const totalAssets = houses.reduce((sum, h) => sum + (calcEstimated(h) ?? 0), 0)
 
-  const thisMonth = new Date().toISOString().slice(0, 7)
+  const thisMonth = thisMonthString()
+
+  // 기록이 있는 달을 최신순으로 모은다. 선택 달이 없거나 잘못되면 가장 최근 기록 달로, 기록이 없으면 이번 달로.
+  const monthSet = new Set<string>()
+  for (const h of houses) {
+    for (const m of ((h.stayMetrics as StayMetricLike[] | undefined) ?? [])) monthSet.add(m.month)
+  }
+  const availableMonths = [...monthSet].sort((a, b) => b.localeCompare(a))
+  const latestMonth = availableMonths[0] ?? thisMonth
+  const selectedMonth = isValidMonth(rawMonth) && availableMonths.includes(rawMonth) ? rawMonth : latestMonth
+  const monthOptions = availableMonths.length > 0 ? availableMonths : [thisMonth]
 
   return (
     <div style={{ padding: '24px 16px 0', width: '100%', boxSizing: 'border-box' }}>
@@ -101,24 +115,66 @@ export default async function AnalyticsPage() {
         </div>
       )}
 
-      <p style={{ fontSize: 15, color: '#666', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 16 }}>스테이 매출 · 예약률</p>
+      <p style={{ fontSize: 15, color: '#666', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 12 }}>스테이 매출 · 예약률</p>
 
       {houses.length === 0 ? null : (
         <div style={{ marginBottom: 8 }}>
+          {/* 월 선택 칩 — 가로 스크롤 */}
+          <div style={{ margin: '0 -16px 12px', padding: '0 16px 4px', display: 'flex', gap: 6, overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
+            {monthOptions.map(month => {
+              const active = month === selectedMonth
+              return (
+                <Link
+                  key={month}
+                  href={`/analytics?month=${month}`}
+                  scroll={false}
+                  aria-current={active ? 'page' : undefined}
+                  style={{
+                    flexShrink: 0,
+                    padding: '7px 12px',
+                    borderRadius: 999,
+                    fontSize: 13,
+                    fontWeight: active ? 600 : 400,
+                    whiteSpace: 'nowrap',
+                    textDecoration: 'none',
+                    background: active ? '#1d4ed8' : '#111118',
+                    border: `0.5px solid ${active ? '#3b82f6' : '#1e1e28'}`,
+                    color: active ? '#fff' : '#888',
+                  }}
+                >
+                  {monthLong(month)}
+                </Link>
+              )
+            })}
+          </div>
+
+          {selectedMonth !== latestMonth && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+              <span style={{ fontSize: 12, color: '#555' }}>{monthLong(latestMonth)}이 최신 기록이에요</span>
+              <Link
+                href={`/analytics?month=${latestMonth}`}
+                scroll={false}
+                style={{ flexShrink: 0, fontSize: 12, color: '#60a5fa', textDecoration: 'none', background: '#0d1a2e', border: '0.5px solid #1e3a5f', borderRadius: 8, padding: '4px 10px' }}
+              >
+                최신 달 →
+              </Link>
+            </div>
+          )}
+
           {(() => {
             const withStay = houses.filter(h => ((h.stayMetrics as StayMetricLike[] | undefined)?.length ?? 0) > 0)
             const monthTotals = withStay
-              .map(h => ((h.stayMetrics as StayMetricLike[]) ?? []).find(m => m.month === thisMonth))
+              .map(h => ((h.stayMetrics as StayMetricLike[]) ?? []).find(m => m.month === selectedMonth))
               .filter(Boolean) as StayMetricLike[]
             if (withStay.length > 1 && monthTotals.length > 0) {
               const total = monthTotals.reduce((sum, m) => sum + m.revenue, 0)
               return (
-                <div style={{ background: '#0d1a2e', border: '0.5px solid #1e3a5f', borderRadius: 14, padding: 16, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <p style={{ fontSize: 13, color: '#60a5fa', marginBottom: 4 }}>{monthLong(thisMonth)} 전체 매출</p>
+                <div style={{ background: '#0d1a2e', border: '0.5px solid #1e3a5f', borderRadius: 14, padding: 16, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <p style={{ fontSize: 13, color: '#60a5fa', marginBottom: 4 }}>{monthLong(selectedMonth)} 전체 매출</p>
                     <p style={{ fontSize: 22, fontWeight: 600, color: '#fff' }}>{formatKRWFull(total)}</p>
                   </div>
-                  <p style={{ fontSize: 13, color: '#555', textAlign: 'right' }}>{monthTotals.length}개 집 기록</p>
+                  <p style={{ fontSize: 13, color: '#555', textAlign: 'right', flexShrink: 0 }}>{monthTotals.length}개 집 기록</p>
                 </div>
               )
             }
@@ -126,7 +182,7 @@ export default async function AnalyticsPage() {
           })()}
 
           {houses.map(house => (
-            <StayHouseCard key={house.id} house={house} thisMonth={thisMonth} stayReady={stayReady} />
+            <StayHouseCard key={house.id} house={house} selectedMonth={selectedMonth} stayReady={stayReady} />
           ))}
         </div>
       )}
@@ -226,7 +282,7 @@ export default async function AnalyticsPage() {
 }
 
 /** 집 한 채의 스테이 매출·예약률 카드 */
-function StayHouseCard({ house, thisMonth, stayReady }: { house: any; thisMonth: string; stayReady: boolean }) {
+function StayHouseCard({ house, selectedMonth, stayReady }: { house: any; selectedMonth: string; stayReady: boolean }) {
   const metrics: StayMetricLike[] = [...((house.stayMetrics as StayMetricLike[] | undefined) ?? [])]
     .sort((a, b) => a.month.localeCompare(b.month))
 
@@ -250,11 +306,12 @@ function StayHouseCard({ house, thisMonth, stayReady }: { house: any; thisMonth:
     )
   }
 
-  const thisMonthRow = metrics.find(m => m.month === thisMonth)
-  const prevMonthRow = metrics.find(m => m.month === shiftMonth(thisMonth, -1))
+  const thisMonthRow = metrics.find(m => m.month === selectedMonth)
+  const prevMonthRow = metrics.find(m => m.month === shiftMonth(selectedMonth, -1))
   const diff = thisMonthRow && prevMonthRow ? thisMonthRow.revenue - prevMonthRow.revenue : null
-  const last6 = metrics.filter(m => m.month >= shiftMonth(thisMonth, -5))
-  const last12 = metrics.filter(m => m.month >= shiftMonth(thisMonth, -11))
+  // 선택 달을 끝으로 하는 창(미래 달 제외)
+  const last6 = metrics.filter(m => m.month >= shiftMonth(selectedMonth, -5) && m.month <= selectedMonth)
+  const last12 = metrics.filter(m => m.month >= shiftMonth(selectedMonth, -11) && m.month <= selectedMonth)
   const revenue6 = last6.reduce((sum, m) => sum + m.revenue, 0)
   const revenue12 = last12.reduce((sum, m) => sum + m.revenue, 0)
   const avgOcc = averageOccupancy(last6)
@@ -269,11 +326,11 @@ function StayHouseCard({ house, thisMonth, stayReady }: { house: any; thisMonth:
         {manageLink}
       </div>
 
-      {/* 이번달 vs 전월 */}
+      {/* 선택 달 vs 전월 */}
       <div style={{ background: '#0d1a2e', border: '0.5px solid #1e3a5f', borderRadius: 14, padding: 16, marginBottom: 10 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <div>
-            <p style={{ fontSize: 13, color: '#60a5fa', marginBottom: 4 }}>{thisMonthRow ? `${monthLong(thisMonth)} 매출` : '이번달 매출'}</p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }}>
+          <div style={{ minWidth: 0 }}>
+            <p style={{ fontSize: 13, color: '#60a5fa', marginBottom: 4 }}>{monthLong(selectedMonth)} 매출</p>
             <p style={{ fontSize: thisMonthRow ? 26 : 17, fontWeight: thisMonthRow ? 600 : 400, color: thisMonthRow ? '#fff' : '#777' }}>
               {thisMonthRow ? formatKRWFull(thisMonthRow.revenue) : '기록 없음'}
             </p>
@@ -314,7 +371,7 @@ function StayHouseCard({ house, thisMonth, stayReady }: { house: any; thisMonth:
         </div>
       </div>
 
-      <StayChart data={metrics} thisMonth={thisMonth} />
+      <StayChart data={metrics} focusMonth={selectedMonth} />
       <div style={{ height: 1, background: '#1e1e28', marginTop: 8 }} />
     </div>
   )
