@@ -35,7 +35,7 @@ function calcHealthScore(inventoryCount: number, historyCount: number) {
 }
 
 export default function HouseDashboardContent({ data, houseId }: { data: any; houseId: string }) {
-  const { house, inventoryData, historyData, utilityData, doctorData, valuationData, webVisitors } = data
+  const { house, inventoryData, historyData, utilityData, doctorData, valuationData, webSite, webVisitors } = data
 
   const score = calcHealthScore(house._count.inventories, house._count.histories)
   const scoreColor = score >= 70 ? '#34d399' : score >= 40 ? '#fbbf24' : '#f87171'
@@ -271,17 +271,35 @@ export default function HouseDashboardContent({ data, houseId }: { data: any; ho
               <div style={{ minWidth: 0 }}>
                 <p style={{ fontSize: 16, color: '#fff' }}>스테이 매출 · 예약률</p>
                 <p style={{ fontSize: 13, color: '#555', marginTop: 2 }}>월별 매출과 예약률 기록하기</p>
-                {webVisitors && (
-                  <p style={{ fontSize: 12, color: '#3b6fb5', marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    이번 달 웹 방문자 <span style={{ color: '#60a5fa', fontWeight: 600 }}>{webVisitors.visitors.toLocaleString('ko-KR')}명</span>
-                    {' · '}페이지뷰 {webVisitors.pageViews.toLocaleString('ko-KR')}
-                    {webVisitors.lastDay ? ` · ${Number(webVisitors.month.slice(5))}/${webVisitors.lastDay}까지` : ''}
-                  </p>
-                )}
               </div>
             </div>
             <i className="ti ti-chevron-right" style={{ fontSize: 16, color: '#333', flexShrink: 0 }} />
           </Link>
+
+          {/* 웹 방문자 — 아임웹 사이트가 연결된 숙소만 별도 화면(/web)으로 */}
+          {webSite && (
+            <Link href={`/houses/${houseId}/web`} style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, background: '#111118', border: '0.5px solid #1e1e28', borderRadius: 14, padding: '14px 16px', marginBottom: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                <div style={{ width: 32, height: 32, borderRadius: 9, background: '#0d1a2e', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <i className="ti ti-world" style={{ fontSize: 18, color: '#60a5fa' }} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <p style={{ fontSize: 16, color: '#fff' }}>웹 방문자</p>
+                  {webVisitors ? (
+                    <p style={{ fontSize: 13, color: '#555', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      이번 달 <span style={{ color: '#60a5fa', fontWeight: 600 }}>{webVisitors.visitors.toLocaleString('ko-KR')}명</span>
+                      {' · '}페이지뷰 {webVisitors.pageViews.toLocaleString('ko-KR')}
+                      {webVisitors.lastDay ? ` · ${Number(webVisitors.month.slice(5))}/${webVisitors.lastDay}까지` : ''}
+                    </p>
+                  ) : (
+                    <p style={{ fontSize: 13, color: '#555', marginTop: 2 }}>이번 달 웹 방문자 기록이 아직 없어요</p>
+                  )}
+                  <p style={{ fontSize: 12, color: '#3b6fb5', marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>아임웹 · {webSite.name}</p>
+                </div>
+              </div>
+              <i className="ti ti-chevron-right" style={{ fontSize: 16, color: '#333', flexShrink: 0 }} />
+            </Link>
+          )}
 
           {historyData.length > 0 && (
             <RecentHistoryToggle historyData={historyData} houseId={houseId} />

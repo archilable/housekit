@@ -163,7 +163,10 @@ export async function getHousePageData(id: string) {
         createdAt: new Date(String(valRow.createdAt)),
       } : null
 
-  const result = { house, inventoryData, historyData, utilityData, doctorData, valuationData, webVisitors: null as null | {
+  const result = { house, inventoryData, historyData, utilityData, doctorData, valuationData,
+    // 주소로 아임웹 사이트가 연결된 숙소만 웹 방문자 카드를 보여 준다(사이트 이름은 카드 부제)
+    webSite: null as null | { name: string },
+    webVisitors: null as null | {
     siteName: string
     month: string
     visitors: number
@@ -175,6 +178,7 @@ export async function getHousePageData(id: string) {
   // 웹 방문자 요약 — 주소로 아임웹 사이트가 연결된 숙소만. WebMetric 테이블이 없어도 나머지 화면은 그대로.
   const webSite = webSiteForHouse(house.address, house.addressDetail)
   if (webSite) {
+    result.webSite = { name: webSite.name }
     const thisMonth = new Date().toISOString().slice(0, 7)
     const prevMonth = shiftMonth(thisMonth, -1)
     try {

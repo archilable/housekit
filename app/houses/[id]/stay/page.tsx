@@ -5,9 +5,7 @@ import Link from 'next/link'
 import BackHomeButtons from '@/app/components/BackHomeButtons'
 import StayWindowPanel from '@/app/components/StayWindowPanel'
 import StayMetricForm, { type StayRow } from '@/app/components/StayMetricForm'
-import HouseWebVisitorsCard from '@/app/components/HouseWebVisitorsCard'
-import { formatKRWFull, isValidMonth, monthLong, monthSeries, shiftMonth, thisMonthString } from '@/lib/stay'
-import { summarizeWebSiteMonths, webSiteForHouse, type WebSiteMonthPoint } from '@/lib/web'
+import { formatKRWFull, isValidMonth, monthLong, shiftMonth, thisMonthString } from '@/lib/stay'
 
 export const dynamic = 'force-dynamic'
 
@@ -89,30 +87,6 @@ export default async function HouseStayPage({
   const prevRow = metrics.find(m => m.month === prevMonth)
   const diff = thisRow && prevRow ? thisRow.revenue - prevRow.revenue : null
 
-  // 웹 방문자 — 주소로 아임웹 사이트가 연결된 숙소만. 테이블이 없거나 조회에 실패해도 스테이 화면은 그대로.
-  const webSite = webSiteForHouse(house.address, house.addressDetail)
-  const trendMonths = webSite ? monthSeries(selectedMonth, 6) : []
-  let webPoint: WebSiteMonthPoint | null = null
-  let webPrev: WebSiteMonthPoint | null = null
-  let webTrend: WebSiteMonthPoint[] = []
-  let webReady = true
-  if (webSite) {
-    try {
-      const webRows = await prisma.webMetric.findMany({
-        where: {
-          siteKey: webSite.key,
-          date: { gte: `${trendMonths[0]}-01`, lte: `${selectedMonth}-31` },
-        },
-        select: { siteKey: true, date: true, visitors: true, pageViews: true },
-      })
-      const byMonth = summarizeWebSiteMonths(webSite.key, webRows)
-      webPoint = byMonth.get(selectedMonth) ?? null
-      webPrev = byMonth.get(prevMonth) ?? null
-      webTrend = trendMonths.map(m => byMonth.get(m) ?? { month: m, visitors: 0, pageViews: 0, days: 0, lastDay: null })
-    } catch {
-      webReady = false
-    }
-  }
 
   return (
     <div style={{ padding: '20px 16px 40px', width: '100%', boxSizing: 'border-box' }}>
@@ -234,18 +208,6 @@ export default async function HouseStayPage({
               </div>
             )}
           </div>
-
-          {/* 웹 방문자 — 연결된 아임웹 사이트가 있는 숙소만, 선택한 달 기준 */}
-          {webSite && (
-            <HouseWebVisitorsCard
-              siteName={webSite.name}
-              month={selectedMonth}
-              point={webPoint}
-              prev={webPrev}
-              trend={webTrend}
-              ready={webReady}
-            />
-          )}
 
           {/* 선택 기간(6·12개월) 요약 카드 + 차트 — 같은 기간 상태를 공유한다 */}
           {metrics.length > 0 ? (
