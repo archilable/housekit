@@ -103,6 +103,7 @@ model House {
   valuation       Valuation?
   invites         HouseInvite[]
   accessList      HouseAccess[]
+  stayMetrics     StayMetric[]
 }
 
 
@@ -171,6 +172,22 @@ model Utility {
   updatedAt DateTime @updatedAt
 
   @@unique([houseId, month])
+}
+
+model StayMetric {
+  id            String   @id @default(cuid())
+  houseId       String
+  house         House    @relation(fields: [houseId], references: [id], onDelete: Cascade)
+  month         String   // "2026-12" 형식
+  revenue       Int      // 스테이 매출 (원)
+  occupancyRate Float?   // 예약률 (%, 0-100)
+  nightsBooked  Int?     // 예약된 숙박 일수
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([houseId, month])
+  @@index([houseId])
 }
 
 model History {

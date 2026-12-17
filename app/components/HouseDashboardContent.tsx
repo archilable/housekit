@@ -263,6 +263,19 @@ export default function HouseDashboardContent({ data, houseId }: { data: any; ho
             </div>
           )}
 
+          <Link href={`/houses/${houseId}/stay`} style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, background: '#111118', border: '0.5px solid #1e1e28', borderRadius: 14, padding: '14px 16px', marginBottom: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <div style={{ width: 32, height: 32, borderRadius: 9, background: '#1f1000', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <i className="ti ti-chart-histogram" style={{ fontSize: 18, color: '#fbbf24' }} />
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <p style={{ fontSize: 16, color: '#fff' }}>스테이 매출 · 예약률</p>
+                <p style={{ fontSize: 13, color: '#555', marginTop: 2 }}>월별 매출과 예약률 기록하기</p>
+              </div>
+            </div>
+            <i className="ti ti-chevron-right" style={{ fontSize: 16, color: '#333', flexShrink: 0 }} />
+          </Link>
+
           {historyData.length > 0 && (
             <RecentHistoryToggle historyData={historyData} houseId={houseId} />
           )}
