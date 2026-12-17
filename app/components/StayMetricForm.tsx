@@ -106,6 +106,18 @@ export default function StayMetricForm({ houseId, months, initial, thisMonth }: 
 
   const revenueNumber = parseAmount(revenue)
 
+  // 기준 월 <select>를 연도별로 묶는다 (months는 최신순으로 들어옴)
+  const monthGroups = (() => {
+    const map = new Map<string, string[]>()
+    for (const m of months) {
+      const year = m.slice(0, 4)
+      const bucket = map.get(year)
+      if (bucket) bucket.push(m)
+      else map.set(year, [m])
+    }
+    return [...map.entries()]
+  })()
+
   async function handleSingleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setMessage(null)
@@ -274,10 +286,14 @@ export default function StayMetricForm({ houseId, months, initial, thisMonth }: 
             <label style={labelStyle}>기준 월</label>
             <select name="month" value={month} onChange={e => handleMonthChange(e.target.value)}
               style={{ ...inputStyle, appearance: 'none' as const }}>
-              {months.map(m => (
-                <option key={m} value={m}>
-                  {m.replace('-', '년 ')}월{m === currentMonth ? ' (이번달)' : ''}
-                </option>
+              {monthGroups.map(([year, yearMonths]) => (
+                <optgroup key={year} label={`${year}년`}>
+                  {yearMonths.map(m => (
+                    <option key={m} value={m}>
+                      {m.replace('-', '년 ')}월{m === currentMonth ? ' (이번달)' : ''}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
             {rows.some(r => r.month === month) && (

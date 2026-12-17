@@ -88,6 +88,18 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const selectedMonth = isValidMonth(rawMonth) && availableMonths.includes(rawMonth) ? rawMonth : latestMonth
   const monthOptions = availableMonths.length > 0 ? availableMonths : [thisMonth]
 
+  // 연도별 묶음 — monthOptions가 최신순이라 연도 키도 최신순(2026…2022)으로 만들어진다
+  const monthsByYear = new Map<string, string[]>()
+  for (const month of monthOptions) {
+    const year = month.slice(0, 4)
+    const bucket = monthsByYear.get(year)
+    if (bucket) bucket.push(month)
+    else monthsByYear.set(year, [month])
+  }
+  const years = [...monthsByYear.keys()]
+  const selectedYear = selectedMonth.slice(0, 4)
+  const selectedYearMonths = monthsByYear.get(selectedYear) ?? [selectedMonth]
+
   // 웹 방문자(WebMetric) — 테이블이 없거나 조회에 실패해도 나머지 화면은 그대로 보이도록
   let webMonth: WebMonthSummary | null = null
   let webReady = true
@@ -133,9 +145,39 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
       {houses.length === 0 ? null : (
         <div style={{ marginBottom: 8 }}>
-          {/* 월 선택 칩 — 가로 스크롤 */}
+          {/* 연도 선택 칩 — 각 연도의 가장 최근 기록 달로 이동 */}
+          <div style={{ margin: '0 -16px 8px', padding: '0 16px 2px', display: 'flex', gap: 6, overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
+            {years.map(year => {
+              const active = year === selectedYear
+              const target = monthsByYear.get(year)?.[0] ?? selectedMonth
+              return (
+                <Link
+                  key={year}
+                  href={`/analytics?month=${target}`}
+                  scroll={false}
+                  aria-current={active ? 'page' : undefined}
+                  style={{
+                    flexShrink: 0,
+                    padding: '7px 14px',
+                    borderRadius: 999,
+                    fontSize: 14,
+                    fontWeight: active ? 600 : 400,
+                    whiteSpace: 'nowrap',
+                    textDecoration: 'none',
+                    background: active ? '#1d4ed8' : '#111118',
+                    border: `0.5px solid ${active ? '#3b82f6' : '#1e1e28'}`,
+                    color: active ? '#fff' : '#888',
+                  }}
+                >
+                  {year}년
+                </Link>
+              )
+            })}
+          </div>
+
+          {/* 월 선택 칩 — 선택한 연도의 12개월만 */}
           <div style={{ margin: '0 -16px 12px', padding: '0 16px 4px', display: 'flex', gap: 6, overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
-            {monthOptions.map(month => {
+            {selectedYearMonths.map(month => {
               const active = month === selectedMonth
               return (
                 <Link
