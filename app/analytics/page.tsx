@@ -318,7 +318,8 @@ function WebVisitorsSection({ month, summary, ready }: { month: string; summary:
     )
   }
 
-  const partial = summary.lastDay != null && summary.lastDay !== 1
+  const daysInMonth = new Date(Number(month.slice(0, 4)), monthNum, 0).getDate()
+  const partial = summary.lastDay != null && summary.lastDay < daysInMonth
   const rangeLabel = partial ? `${monthNum}/1~${summary.lastDay} 집계` : '월 전체 집계'
 
   return (
