@@ -145,8 +145,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
       {houses.length === 0 ? null : (
         <div style={{ marginBottom: 8 }}>
-          {/* 연도 선택 칩 — 각 연도의 가장 최근 기록 달로 이동 */}
-          <div style={{ margin: '0 -16px 8px', padding: '0 16px 2px', display: 'flex', gap: 6, overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
+          {/* 연도 선택 칩 — 각 연도의 가장 최근 기록 달로 이동. 좁은 화면에서도 5개가 다 보이도록 균등 분할 */}
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${years.length}, minmax(0, 1fr))`, gap: 6, marginBottom: 8 }}>
             {years.map(year => {
               const active = year === selectedYear
               const target = monthsByYear.get(year)?.[0] ?? selectedMonth
@@ -157,11 +157,11 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                   scroll={false}
                   aria-current={active ? 'page' : undefined}
                   style={{
-                    flexShrink: 0,
-                    padding: '7px 14px',
+                    padding: '7px 6px',
                     borderRadius: 999,
-                    fontSize: 14,
+                    fontSize: 13,
                     fontWeight: active ? 600 : 400,
+                    textAlign: 'center',
                     whiteSpace: 'nowrap',
                     textDecoration: 'none',
                     background: active ? '#1d4ed8' : '#111118',
