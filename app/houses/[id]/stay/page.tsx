@@ -3,9 +3,9 @@ import { prisma } from '@/lib/db'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import BackHomeButtons from '@/app/components/BackHomeButtons'
-import StayChart from '@/app/components/StayChart'
+import StayWindowPanel from '@/app/components/StayWindowPanel'
 import StayMetricForm, { type StayRow } from '@/app/components/StayMetricForm'
-import { averageOccupancy, formatKRWFull, monthLong, shiftMonth, thisMonthString } from '@/lib/stay'
+import { formatKRWFull, monthLong, shiftMonth, thisMonthString } from '@/lib/stay'
 
 export const dynamic = 'force-dynamic'
 
@@ -60,10 +60,6 @@ export default async function HouseStayPage({ params }: { params: Promise<{ id: 
   const thisRow = metrics.find(m => m.month === thisMonth)
   const prevRow = metrics.find(m => m.month === prevMonth)
   const diff = thisRow && prevRow ? thisRow.revenue - prevRow.revenue : null
-  const last6 = metrics.filter(m => m.month >= shiftMonth(thisMonth, -5))
-  const avg6 = averageOccupancy(last6)
-  const last12 = metrics.filter(m => m.month >= shiftMonth(thisMonth, -11))
-  const revenue12 = last12.reduce((sum, m) => sum + m.revenue, 0)
 
   return (
     <div style={{ padding: '20px 16px 40px', width: '100%', boxSizing: 'border-box' }}>
@@ -115,23 +111,9 @@ export default async function HouseStayPage({ params }: { params: Promise<{ id: 
             )}
           </div>
 
-          {/* 6개월 · 12개월 요약 */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 16 }}>
-            <div style={{ background: '#111118', border: '0.5px solid #1e1e28', borderRadius: 14, padding: 14 }}>
-              <p style={{ fontSize: 13, color: '#555', marginBottom: 6 }}>12개월 누적 매출</p>
-              <p style={{ fontSize: 19, fontWeight: 600, color: '#fbbf24' }}>{last12.length > 0 ? formatKRWFull(revenue12) : '—'}</p>
-            </div>
-            <div style={{ background: '#111118', border: '0.5px solid #1e1e28', borderRadius: 14, padding: 14 }}>
-              <p style={{ fontSize: 13, color: '#555', marginBottom: 6 }}>6개월 평균 예약률</p>
-              <p style={{ fontSize: 19, fontWeight: 600, color: avg6 != null ? '#60a5fa' : '#333' }}>
-                {avg6 != null ? `${Math.round(avg6)}%` : '—'}
-              </p>
-            </div>
-          </div>
-
-          {/* 차트 */}
+          {/* 선택 기간(6·12개월) 요약 카드 + 차트 — 같은 기간 상태를 공유한다 */}
           {metrics.length > 0 ? (
-            <StayChart data={metrics} thisMonth={thisMonth} defaultWindow={12} />
+            <StayWindowPanel data={metrics} thisMonth={thisMonth} defaultWindow={12} />
           ) : (
             <div style={{ background: '#111118', border: '0.5px solid #1e1e28', borderRadius: 14, padding: 24, textAlign: 'center', color: '#555', marginBottom: 10 }}>
               <i className="ti ti-chart-histogram" style={{ fontSize: 30, display: 'block', marginBottom: 8 }} />
