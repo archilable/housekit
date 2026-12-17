@@ -5,7 +5,7 @@ import Link from 'next/link'
 import BackHomeButtons from '@/app/components/BackHomeButtons'
 import StayWindowPanel from '@/app/components/StayWindowPanel'
 import StayMetricForm, { type StayRow } from '@/app/components/StayMetricForm'
-import { formatKRWFull, monthLong, shiftMonth, thisMonthString } from '@/lib/stay'
+import { formatKRWFull, isValidMonth, monthLong, shiftMonth, thisMonthString } from '@/lib/stay'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,8 +15,16 @@ function getMonthOptions(count = 60) {
   return Array.from({ length: count }, (_, i) => shiftMonth(start, -i))
 }
 
-export default async function HouseStayPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function HouseStayPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ month?: string | string[] }>
+}) {
   const { id } = await params
+  const sp = await searchParams
+  const rawMonth = Array.isArray(sp.month) ? sp.month[0] : sp.month
 
   const session = await auth()
   const userId = session?.user?.id
@@ -57,8 +65,25 @@ export default async function HouseStayPage({ params }: { params: Promise<{ id: 
   }
 
   const thisMonth = thisMonthString()
-  const prevMonth = shiftMonth(thisMonth, -1)
-  const thisRow = metrics.find(m => m.month === thisMonth)
+
+  // 월 선택 — 60개월(2022-01~이번 달) 밖의 값은 무시하고 이번 달로
+  const monthOptions = getMonthOptions()
+  const selectedMonth = isValidMonth(rawMonth) && monthOptions.includes(rawMonth) ? rawMonth : thisMonth
+
+  // 연도별 묶음 — monthOptions가 최신순이라 연도 키도 최신순(2026…2022)으로 만들어진다
+  const monthsByYear = new Map<string, string[]>()
+  for (const month of monthOptions) {
+    const year = month.slice(0, 4)
+    const bucket = monthsByYear.get(year)
+    if (bucket) bucket.push(month)
+    else monthsByYear.set(year, [month])
+  }
+  const years = [...monthsByYear.keys()]
+  const selectedYear = selectedMonth.slice(0, 4)
+  const selectedYearMonths = monthsByYear.get(selectedYear) ?? [selectedMonth]
+
+  const prevMonth = shiftMonth(selectedMonth, -1)
+  const thisRow = metrics.find(m => m.month === selectedMonth)
   const prevRow = metrics.find(m => m.month === prevMonth)
   const diff = thisRow && prevRow ? thisRow.revenue - prevRow.revenue : null
 
@@ -79,10 +104,81 @@ export default async function HouseStayPage({ params }: { params: Promise<{ id: 
         </div>
       ) : (
         <>
+          {/* 연도 선택 칩 — 각 연도의 가장 최근 달로 이동. 좁은 화면에서도 한 줄에 다 보이도록 균등 분할 */}
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${years.length}, minmax(0, 1fr))`, gap: 6, marginBottom: 8 }}>
+            {years.map(year => {
+              const active = year === selectedYear
+              const target = monthsByYear.get(year)?.[0] ?? selectedMonth
+              return (
+                <Link
+                  key={year}
+                  href={`/houses/${id}/stay?month=${target}`}
+                  scroll={false}
+                  aria-current={active ? 'page' : undefined}
+                  style={{
+                    padding: '7px 6px',
+                    borderRadius: 999,
+                    fontSize: 13,
+                    fontWeight: active ? 600 : 400,
+                    textAlign: 'center',
+                    whiteSpace: 'nowrap',
+                    textDecoration: 'none',
+                    background: active ? '#1d4ed8' : '#111118',
+                    border: `0.5px solid ${active ? '#3b82f6' : '#1e1e28'}`,
+                    color: active ? '#fff' : '#888',
+                  }}
+                >
+                  {year}년
+                </Link>
+              )
+            })}
+          </div>
+
+          {/* 월 선택 칩 — 선택한 연도의 12개월만, 최신 달부터 가로 스크롤 */}
+          <div style={{ margin: '0 -16px 12px', padding: '0 16px 4px', display: 'flex', gap: 6, overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
+            {selectedYearMonths.map(month => {
+              const active = month === selectedMonth
+              return (
+                <Link
+                  key={month}
+                  href={`/houses/${id}/stay?month=${month}`}
+                  scroll={false}
+                  aria-current={active ? 'page' : undefined}
+                  style={{
+                    flexShrink: 0,
+                    padding: '7px 12px',
+                    borderRadius: 999,
+                    fontSize: 13,
+                    fontWeight: active ? 600 : 400,
+                    whiteSpace: 'nowrap',
+                    textDecoration: 'none',
+                    background: active ? '#1d4ed8' : '#111118',
+                    border: `0.5px solid ${active ? '#3b82f6' : '#1e1e28'}`,
+                    color: active ? '#fff' : '#888',
+                  }}
+                >
+                  {monthLong(month)}
+                </Link>
+              )
+            })}
+          </div>
+
+          {selectedMonth !== thisMonth && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+              <Link
+                href={`/houses/${id}/stay?month=${thisMonth}`}
+                scroll={false}
+                style={{ flexShrink: 0, fontSize: 12, color: '#60a5fa', textDecoration: 'none', background: '#0d1a2e', border: '0.5px solid #1e3a5f', borderRadius: 8, padding: '4px 10px' }}
+              >
+                최신 달 →
+              </Link>
+            </div>
+          )}
+
           {/* 요약 */}
           <div style={{ background: 'linear-gradient(135deg, #0d1a2e 0%, #111828 100%)', border: '0.5px solid #1e3a5f', borderRadius: 20, padding: 20, marginBottom: 16 }}>
             <p style={{ fontSize: 13, color: '#60a5fa', textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 10 }}>
-              {monthLong(thisMonth)} 매출
+              {monthLong(selectedMonth)} 매출
             </p>
             {thisRow ? (
               <>
@@ -106,7 +202,7 @@ export default async function HouseStayPage({ params }: { params: Promise<{ id: 
               </>
             ) : (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <p style={{ fontSize: 17, color: '#888' }}>이번달 기록이 없어요</p>
+                <p style={{ fontSize: 17, color: '#888' }}>{selectedMonth === thisMonth ? '이번 달 기록이 없어요' : '이 달 기록이 없어요'}</p>
                 <span style={{ fontSize: 14, color: '#60a5fa' }}>아래에서 입력 →</span>
               </div>
             )}
@@ -114,7 +210,7 @@ export default async function HouseStayPage({ params }: { params: Promise<{ id: 
 
           {/* 선택 기간(6·12개월) 요약 카드 + 차트 — 같은 기간 상태를 공유한다 */}
           {metrics.length > 0 ? (
-            <StayWindowPanel data={metrics} thisMonth={thisMonth} defaultWindow={12} />
+            <StayWindowPanel data={metrics} thisMonth={thisMonth} defaultWindow={12} focusMonth={selectedMonth} />
           ) : (
             <div style={{ background: '#111118', border: '0.5px solid #1e1e28', borderRadius: 14, padding: 24, textAlign: 'center', color: '#555', marginBottom: 10 }}>
               <i className="ti ti-chart-histogram" style={{ fontSize: 30, display: 'block', marginBottom: 8 }} />
