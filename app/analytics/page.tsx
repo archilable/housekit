@@ -20,8 +20,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     utilities: { orderBy: { month: 'desc' as const }, take: 7 },
     valuation: true,
     _count: { select: { histories: true, inventories: true } },
-    // 선택한 과거 달의 6/12개월 창까지 거슬러 볼 수 있게 넉넉히 읽는다
-    stayMetrics: { orderBy: { month: 'desc' as const }, take: 36 },
+    // 5년치(60개월) 기록과 선택한 과거 달의 6/12개월 창까지 거슬러 볼 수 있게 넉넉히 읽는다
+    stayMetrics: { orderBy: { month: 'desc' as const }, take: 120 },
   }
 
   async function loadHousesWithStay() {

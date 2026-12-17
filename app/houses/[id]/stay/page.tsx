@@ -9,7 +9,8 @@ import { formatKRWFull, monthLong, shiftMonth, thisMonthString } from '@/lib/sta
 
 export const dynamic = 'force-dynamic'
 
-function getMonthOptions(count = 24) {
+// 5년 기록을 관리 화면에서도 입력·조회할 수 있게 60개월(이번 달 포함)
+function getMonthOptions(count = 60) {
   const start = thisMonthString()
   return Array.from({ length: count }, (_, i) => shiftMonth(start, -i))
 }
@@ -41,7 +42,7 @@ export default async function HouseStayPage({ params }: { params: Promise<{ id: 
     const rows = await prisma.stayMetric.findMany({
       where: { houseId: id },
       orderBy: { month: 'desc' },
-      take: 36,
+      take: 120,
     })
     metrics = rows.map(r => ({
       id: r.id,
