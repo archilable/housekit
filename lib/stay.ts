@@ -59,6 +59,41 @@ export function averageOccupancy(data: StayMetricLike[]) {
   return rates.reduce((a, b) => a + b, 0) / rates.length
 }
 
+export interface StayWindowPoint {
+  month: string
+  metric: StayMetricLike | null
+  revenue: number
+  rate: number | null
+}
+
+/**
+ * 최근 windowMonths개월(기본 이번 달 기준)의 월별 시리즈와 누적 매출·평균 예약률을 계산한다.
+ * 창의 끝: focusMonth가 있으면 그 달, 없으면 이번 달.
+ * 단, 데이터가 창보다 모두 과거면 마지막 데이터 달까지 보여준다.
+ * 평균 예약률은 값이 있는 달만으로 평균 낸다.
+ */
+export function stayWindow(
+  data: StayMetricLike[],
+  opts: { currentMonth: string; windowMonths: number; focusMonth?: string },
+) {
+  const { currentMonth, windowMonths, focusMonth } = opts
+  const sorted = [...data].sort((a, b) => a.month.localeCompare(b.month))
+  const latest = sorted[sorted.length - 1]?.month
+  const windowStart = shiftMonth(currentMonth, -(windowMonths - 1))
+  const endMonth = focusMonth
+    ? focusMonth
+    : latest && latest > currentMonth ? latest : latest && latest < windowStart ? latest : currentMonth
+  const byMonth = new Map(sorted.map(d => [d.month, d]))
+  const series: StayWindowPoint[] = monthSeries(endMonth, windowMonths).map(month => {
+    const metric = byMonth.get(month) ?? null
+    return { month, metric, revenue: metric?.revenue ?? 0, rate: metric?.occupancyRate ?? null }
+  })
+  const cumulative = series.reduce((sum, s) => sum + s.revenue, 0)
+  const avgOcc = averageOccupancy(series.filter(s => s.metric).map(s => s.metric!))
+  const hasData = series.some(s => s.metric)
+  return { series, endMonth, cumulative, avgOcc, hasData }
+}
+
 /** 입력 문자열에서 숫자만 뽑아냄 ("4,250,000원" → 4250000) */
 export function parseAmount(raw: string) {
   const digits = raw.replace(/[^0-9]/g, '')

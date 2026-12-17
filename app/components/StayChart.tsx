@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import {
-  formatKRW, formatKRWFull, monthLong, monthShort, monthSeries, shiftMonth, averageOccupancy, thisMonthString,
+  formatKRW, formatKRWFull, monthLong, monthShort, stayWindow, thisMonthString,
   type StayMetricLike,
 } from '@/lib/stay'
 
@@ -12,29 +12,30 @@ interface Props {
   /** 과거 달을 선택해 볼 때 그 달을 창의 끝이자 강조 달로 고정한다. 없으면 기존처럼 이번달 기준. */
   focusMonth?: string
   defaultWindow?: 6 | 12
+  /** 지정하면 선택 기간을 외부에서 제어한다(controlled). */
+  windowMonths?: 6 | 12
+  onWindowChange?: (w: 6 | 12) => void
 }
 
-export default function StayChart({ data, thisMonth, focusMonth, defaultWindow = 6 }: Props) {
-  const [windowMonths, setWindowMonths] = useState<6 | 12>(defaultWindow)
+export default function StayChart({
+  data, thisMonth, focusMonth, defaultWindow = 6, windowMonths: controlledWindow, onWindowChange,
+}: Props) {
+  const [internalWindow, setInternalWindow] = useState<6 | 12>(defaultWindow)
+  const windowMonths = controlledWindow ?? internalWindow
+  const setWindowMonths = (w: 6 | 12) => {
+    if (controlledWindow === undefined) setInternalWindow(w)
+    onWindowChange?.(w)
+  }
 
   const currentMonth = thisMonth ?? thisMonthString()
   const highlightMonth = focusMonth ?? currentMonth
-  const sorted = [...data].sort((a, b) => a.month.localeCompare(b.month))
-  const latest = sorted[sorted.length - 1]?.month
 
-  // 창의 끝: focusMonth가 있으면 그 달. 없으면 이번달.
-  // 단, 데이터가 창보다 모두 과거면 마지막 데이터 달까지 보여준다.
-  const windowStart = shiftMonth(currentMonth, -(windowMonths - 1))
-  const endMonth = focusMonth
-    ? focusMonth
-    : latest && latest > currentMonth ? latest : latest && latest < windowStart ? latest : currentMonth
-  const byMonth = new Map(sorted.map(d => [d.month, d]))
-  const series = monthSeries(endMonth, windowMonths).map(month => {
-    const metric = byMonth.get(month) ?? null
-    return { month, metric, revenue: metric?.revenue ?? 0, rate: metric?.occupancyRate ?? null }
+  // stayWindow: 창의 끝은 focusMonth 또는 이번달(데이터가 창보다 모두 과거면 마지막 데이터 달)
+  const { series, cumulative, avgOcc, hasData } = stayWindow(data, {
+    currentMonth,
+    windowMonths,
+    focusMonth,
   })
-
-  const hasData = series.some(s => s.metric)
   if (!hasData) return null
 
   const maxRevenue = Math.max(...series.map(s => s.revenue), 1)
@@ -73,8 +74,6 @@ export default function StayChart({ data, thisMonth, focusMonth, defaultWindow =
   }
   if (current.length > 0) segments.push(current)
 
-  const cumulative = series.reduce((sum, s) => sum + s.revenue, 0)
-  const avgOcc = averageOccupancy(series.filter(s => s.metric).map(s => s.metric!))
   const occupancyMonths = series.filter(s => s.rate != null)
 
   return (
