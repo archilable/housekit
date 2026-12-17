@@ -1,4 +1,6 @@
 import { createClient } from '@libsql/client'
+import { shiftMonth } from '@/lib/stay'
+import { webSiteForHouse } from '@/lib/web'
 
 // 클라이언트 재사용 — warm 함수 인스턴스에서 재연결 없이 사용
 const g = globalThis as any
@@ -161,7 +163,51 @@ export async function getHousePageData(id: string) {
         createdAt: new Date(String(valRow.createdAt)),
       } : null
 
-  const result = { house, inventoryData, historyData, utilityData, doctorData, valuationData }
+  const result = { house, inventoryData, historyData, utilityData, doctorData, valuationData, webVisitors: null as null | {
+    siteName: string
+    month: string
+    visitors: number
+    pageViews: number
+    lastDay: number | null
+    prevVisitors: number | null
+  } }
+
+  // 웹 방문자 요약 — 주소로 아임웹 사이트가 연결된 숙소만. WebMetric 테이블이 없어도 나머지 화면은 그대로.
+  const webSite = webSiteForHouse(house.address, house.addressDetail)
+  if (webSite) {
+    const thisMonth = new Date().toISOString().slice(0, 7)
+    const prevMonth = shiftMonth(thisMonth, -1)
+    try {
+      const webRes = await client.execute({
+        sql: `SELECT date, visitors, pageViews FROM WebMetric WHERE siteKey = ? AND date >= ? AND date <= ? ORDER BY date ASC`,
+        args: [webSite.key, `${prevMonth}-01`, `${thisMonth}-31`],
+      })
+      const byMonth = new Map<string, { visitors: number; pageViews: number; lastDay: number | null }>()
+      for (const row of webRes.rows) {
+        const date = String(row.date)
+        const month = date.slice(0, 7)
+        const bucket = byMonth.get(month) ?? { visitors: 0, pageViews: 0, lastDay: null }
+        bucket.visitors += Number(row.visitors ?? 0)
+        bucket.pageViews += Number(row.pageViews ?? 0)
+        bucket.lastDay = Number(date.slice(8, 10))
+        byMonth.set(month, bucket)
+      }
+      const current = byMonth.get(thisMonth)
+      if (current) {
+        result.webVisitors = {
+          siteName: webSite.name,
+          month: thisMonth,
+          visitors: current.visitors,
+          pageViews: current.pageViews,
+          lastDay: current.lastDay,
+          prevVisitors: byMonth.get(prevMonth)?.visitors ?? null,
+        }
+      }
+    } catch {
+      // WebMetric 테이블이 아직 없거나 조회에 실패해도 집 화면은 그대로 보여 준다
+    }
+  }
+
   dataCache[id] = { data: result, ts: Date.now() }
   return result
 }
