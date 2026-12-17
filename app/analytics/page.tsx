@@ -432,7 +432,7 @@ function StayHouseCard({ house, selectedMonth, stayReady }: { house: any; select
     .sort((a, b) => a.month.localeCompare(b.month))
 
   const manageLink = (
-    <Link href={`/houses/${house.id}/stay`} style={{ fontSize: 14, color: '#60a5fa', textDecoration: 'none', background: '#0d1a2e', padding: '6px 12px', borderRadius: 8, border: '0.5px solid #1e3a5f', flexShrink: 0 }}>
+    <Link href={`/houses/${house.id}/stay?month=${selectedMonth}`} style={{ fontSize: 14, color: '#60a5fa', textDecoration: 'none', background: '#0d1a2e', padding: '6px 12px', borderRadius: 8, border: '0.5px solid #1e3a5f', flexShrink: 0 }}>
       {metrics.length > 0 ? '관리' : '입력하기'}
     </Link>
   )
