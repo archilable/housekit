@@ -82,6 +82,22 @@ input::placeholder, textarea::placeholder {
 }
 
 
+/* StayChart: 달 선택 슬롯(터치 영역) 피드백 */
+.stay-chart-slot {
+  display: block;
+  border-radius: 6px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 120ms ease;
+}
+.stay-chart-slot:hover { background: rgba(96, 165, 250, 0.09); }
+.stay-chart-slot:active { background: rgba(96, 165, 250, 0.2); }
+.stay-chart-slot:focus-visible {
+  outline: 1px solid rgba(96, 165, 250, 0.6);
+  outline-offset: -1px;
+  background: rgba(96, 165, 250, 0.09);
+}
+
 /* FastTabSwitcher: 빠른 탭 전환을 위한 show/hide */
 .fast-tab { display: none; }
 [data-active-tab="home"]      .fast-tab-home      { display: block; }

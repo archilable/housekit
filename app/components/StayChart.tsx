@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import {
   formatKRW, formatKRWFull, monthLong, monthShort, stayWindow, thisMonthString,
   type StayMetricLike,
@@ -15,12 +16,18 @@ interface Props {
   /** 지정하면 선택 기간을 외부에서 제어한다(controlled). */
   windowMonths?: 6 | 12
   onWindowChange?: (w: 6 | 12) => void
+  /** 지정하면 각 달 슬롯(막대·예약률 점·x축 라벨을 아우르는 세로 영역 전체)이 /houses/{houseId}/stay?month=YYYY-MM 링크가 된다. */
+  houseId?: string
+  /** 선택 가능한 가장 이른 달(YYYY-MM). 이보다 이른 달 슬롯은 링크하지 않는다. */
+  minMonth?: string
 }
 
 export default function StayChart({
   data, thisMonth, focusMonth, defaultWindow = 6, windowMonths: controlledWindow, onWindowChange,
+  houseId, minMonth,
 }: Props) {
   const [internalWindow, setInternalWindow] = useState<6 | 12>(defaultWindow)
+  const [hoveredMonth, setHoveredMonth] = useState<string | null>(null)
   const windowMonths = controlledWindow ?? internalWindow
   const setWindowMonths = (w: 6 | 12) => {
     if (controlledWindow === undefined) setInternalWindow(w)
@@ -103,70 +110,113 @@ export default function StayChart({
         </div>
       </div>
 
-      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 160, display: 'block' }}>
-        {/* 가이드 라인 */}
-        {[0.25, 0.5, 0.75, 1].map(r => (
-          <line key={r} x1={padL} x2={W - padR} y1={baseY - r * BAR_H} y2={baseY - r * BAR_H}
-            stroke="#1e1e28" strokeWidth={0.5} />
-        ))}
+      <div style={{ position: 'relative' }}>
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          aria-hidden={houseId ? true : undefined}
+          style={{ width: '100%', height: 'auto', display: 'block' }}
+        >
+          {/* 가이드 라인 */}
+          {[0.25, 0.5, 0.75, 1].map(r => (
+            <line key={r} x1={padL} x2={W - padR} y1={baseY - r * BAR_H} y2={baseY - r * BAR_H}
+              stroke="#1e1e28" strokeWidth={0.5} />
+          ))}
 
-        {bars.map((b, i) => {
-          const isCurrent = b.month === highlightMonth
-          const showLabel = b.revenue > 0 && (i === n - 1 || n <= 6 || i % 2 === n % 2)
-          return (
-            <g key={b.month}>
-              {/* 배경 트랙 */}
-              <rect x={b.x} y={TOP} width={barW} height={BAR_H} rx={4} fill="#16161e" />
-              {/* 매출 막대 */}
-              {b.h > 0 && (
-                <rect x={b.x} y={baseY - b.h} width={barW} height={b.h} rx={4}
-                  fill={isCurrent ? '#2563eb' : '#1e3a5f'} opacity={0.9} />
-              )}
-              {showLabel && (
-                <text x={b.cx} y={baseY - b.h - 4} textAnchor="middle" fontSize={7.5}
-                  fill={isCurrent ? '#93c5fd' : '#555'}>
-                  {formatKRW(b.revenue)}
+          {bars.map((b, i) => {
+            const isCurrent = b.month === highlightMonth
+            const isHovered = b.month === hoveredMonth
+            const showLabel = b.revenue > 0 && (i === n - 1 || n <= 6 || i % 2 === n % 2)
+            return (
+              <g key={b.month}>
+                {/* 배경 트랙 */}
+                <rect x={b.x} y={TOP} width={barW} height={BAR_H} rx={4} fill="#16161e" />
+                {/* 매출 막대 */}
+                {b.h > 0 && (
+                  <rect x={b.x} y={baseY - b.h} width={barW} height={b.h} rx={4}
+                    fill={isCurrent ? '#2563eb' : isHovered ? '#2a4f82' : '#1e3a5f'} opacity={0.9} />
+                )}
+                {showLabel && (
+                  <text x={b.cx} y={baseY - b.h - 4} textAnchor="middle" fontSize={7.5}
+                    fill={isCurrent || isHovered ? '#93c5fd' : '#555'}>
+                    {formatKRW(b.revenue)}
+                  </text>
+                )}
+                {/* 월 */}
+                <text x={b.cx} y={H - 4} textAnchor="middle" fontSize={n > 8 ? 8 : 9}
+                  fill={isCurrent ? '#60a5fa' : isHovered ? '#93c5fd' : b.metric ? '#555' : '#333'}>
+                  {n > 8 ? monthShort(b.month) : `${Number(b.month.slice(5))}월`}
                 </text>
-              )}
-              {/* 월 */}
-              <text x={b.cx} y={H - 4} textAnchor="middle" fontSize={n > 8 ? 8 : 9}
-                fill={isCurrent ? '#60a5fa' : b.metric ? '#555' : '#333'}>
-                {n > 8 ? monthShort(b.month) : `${Number(b.month.slice(5))}월`}
+              </g>
+            )
+          })}
+
+          {/* 예약률 추이선 */}
+          {segments.map((seg, i) => (
+            seg.length > 1
+              ? <polyline key={i} points={seg.join(' ')} fill="none" stroke="#60a5fa" strokeWidth={2}
+                  strokeLinejoin="round" strokeLinecap="round" opacity={0.9} />
+              : <circle key={i} cx={Number(seg[0].split(',')[0])} cy={Number(seg[0].split(',')[1])} r={2.5} fill="#60a5fa" />
+          ))}
+
+          {/* 예약률 점 */}
+          {occupancyMonths.map(s => {
+            const b = bars.find(x => x.month === s.month)!
+            const isCurrent = b.month === highlightMonth
+            const isHovered = b.month === hoveredMonth
+            return (
+              <circle key={b.month} cx={b.cx} cy={b.rateY!} r={isCurrent ? 4.5 : isHovered ? 3.6 : 3}
+                fill={isCurrent ? '#60a5fa' : isHovered ? '#3b82f6' : '#111118'} stroke="#60a5fa" strokeWidth={1.6} />
+            )
+          })}
+
+          {/* 강조 달 예약률 라벨 */}
+          {(() => {
+            const cur = bars.find(b => b.month === highlightMonth && b.rateY != null)
+            if (!cur) return null
+            const y = cur.rateY! - 7 < TOP + 6 ? cur.rateY! + 13 : cur.rateY! - 7
+            return (
+              <text x={cur.cx} y={y} textAnchor="middle" fontSize={8.5} fill="#93c5fd">
+                {Math.round(cur.rate!)}%
               </text>
-            </g>
-          )
-        })}
+            )
+          })()}
+        </svg>
 
-        {/* 예약률 추이선 */}
-        {segments.map((seg, i) => (
-          seg.length > 1
-            ? <polyline key={i} points={seg.join(' ')} fill="none" stroke="#60a5fa" strokeWidth={2}
-                strokeLinejoin="round" strokeLinecap="round" opacity={0.9} />
-            : <circle key={i} cx={Number(seg[0].split(',')[0])} cy={Number(seg[0].split(',')[1])} r={2.5} fill="#60a5fa" />
-        ))}
-
-        {/* 예약률 점 */}
-        {occupancyMonths.map(s => {
-          const b = bars.find(x => x.month === s.month)!
-          const isCurrent = b.month === highlightMonth
-          return (
-            <circle key={b.month} cx={b.cx} cy={b.rateY!} r={isCurrent ? 4.5 : 3}
-              fill={isCurrent ? '#60a5fa' : '#111118'} stroke="#60a5fa" strokeWidth={1.6} />
-          )
-        })}
-
-        {/* 강조 달 예약률 라벨 */}
-        {(() => {
-          const cur = bars.find(b => b.month === highlightMonth && b.rateY != null)
-          if (!cur) return null
-          const y = cur.rateY! - 7 < TOP + 6 ? cur.rateY! + 13 : cur.rateY! - 7
-          return (
-            <text x={cur.cx} y={y} textAnchor="middle" fontSize={8.5} fill="#93c5fd">
-              {Math.round(cur.rate!)}%
-            </text>
-          )
-        })()}
-      </svg>
+        {/* 달 선택 터치 영역 — 막대·예약률 점·x축 라벨을 아우르는 세로 슬롯 전체가 그 달 보기 링크 */}
+        {houseId && (
+          <div style={{ position: 'absolute', inset: 0 }}>
+            {bars.map((b, i) => {
+              const slotStyle: React.CSSProperties = {
+                position: 'absolute',
+                top: 0,
+                bottom: 0,
+                left: `${((padL + colW * i) / W) * 100}%`,
+                width: `${(colW / W) * 100}%`,
+              }
+              // 고를 수 없는 달(옵션 범위 밖)은 빈 슬롯으로 둔다
+              if (minMonth && b.month < minMonth) {
+                return <div key={b.month} aria-hidden="true" style={{ ...slotStyle, pointerEvents: 'none' }} />
+              }
+              const isCurrent = b.month === highlightMonth
+              return (
+                <Link
+                  key={b.month}
+                  href={`/houses/${houseId}/stay?month=${b.month}`}
+                  scroll={false}
+                  aria-label={`${monthLong(b.month)} 보기`}
+                  aria-current={isCurrent ? 'page' : undefined}
+                  className="stay-chart-slot"
+                  style={slotStyle}
+                  onMouseEnter={() => setHoveredMonth(b.month)}
+                  onMouseLeave={() => setHoveredMonth(prev => (prev === b.month ? null : prev))}
+                  onFocus={() => setHoveredMonth(b.month)}
+                  onBlur={() => setHoveredMonth(prev => (prev === b.month ? null : prev))}
+                />
+              )
+            })}
+          </div>
+        )}
+      </div>
 
       {/* 범례 */}
       <div style={{ display: 'flex', gap: 14, marginTop: 10, flexWrap: 'wrap' }}>
@@ -182,7 +232,7 @@ export default function StayChart({
           <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
             <div style={{ width: 10, height: 10, borderRadius: 2, background: '#2563eb' }} />
             <span style={{ fontSize: 12, color: '#60a5fa' }}>
-              {highlightMonth === currentMonth ? '이번달' : `${Number(highlightMonth.slice(5))}월`}
+              선택한 달
             </span>
           </div>
         )}
