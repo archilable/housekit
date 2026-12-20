@@ -71,6 +71,7 @@ export default async function HouseStayPage({
 
   // 월 선택 — 60개월(2022-01~이번 달) 밖의 값은 무시하고 이번 달로
   const monthOptions = getMonthOptions()
+  const minMonth = monthOptions[monthOptions.length - 1]
   const selectedMonth = isValidMonth(rawMonth) && monthOptions.includes(rawMonth) ? rawMonth : thisMonth
 
   // 연도별 묶음 — monthOptions가 최신순이라 연도 키도 최신순(2026…2022)으로 만들어진다
@@ -226,7 +227,7 @@ export default async function HouseStayPage({
 
           {/* 선택 기간(6·12개월) 요약 카드 + 차트 — 같은 기간 상태를 공유한다 */}
           {metrics.length > 0 ? (
-            <StayWindowPanel data={metrics} thisMonth={thisMonth} defaultWindow={12} focusMonth={selectedMonth} />
+            <StayWindowPanel data={metrics} thisMonth={thisMonth} defaultWindow={12} focusMonth={selectedMonth} houseId={id} minMonth={minMonth} />
           ) : (
             <div style={{ background: '#111118', border: '0.5px solid #1e1e28', borderRadius: 14, padding: 24, textAlign: 'center', color: '#555', marginBottom: 10 }}>
               <i className="ti ti-chart-histogram" style={{ fontSize: 30, display: 'block', marginBottom: 8 }} />
