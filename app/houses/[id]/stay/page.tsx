@@ -5,7 +5,7 @@ import Link from 'next/link'
 import BackHomeButtons from '@/app/components/BackHomeButtons'
 import StayWindowPanel from '@/app/components/StayWindowPanel'
 import StayMetricForm, { type StayRow } from '@/app/components/StayMetricForm'
-import { formatKRWFull, isValidMonth, monthLong, shiftMonth, thisMonthString } from '@/lib/stay'
+import { formatKRWFull, formatUpdatedDateKst, isValidMonth, monthLong, shiftMonth, thisMonthString } from '@/lib/stay'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,6 +45,8 @@ export default async function HouseStayPage({
   }
 
   let metrics: StayRow[] = []
+  // 달별 마지막 저장 시각(updatedAt) — 선택한 달 카드의 기준일 표시에 쓴다
+  let updatedAtByMonth = new Map<string, Date>()
   let tableReady = true
   try {
     const rows = await prisma.stayMetric.findMany({
@@ -60,6 +62,7 @@ export default async function HouseStayPage({
       nightsBooked: r.nightsBooked,
       notes: r.notes,
     }))
+    updatedAtByMonth = new Map(rows.map(r => [r.month, r.updatedAt]))
   } catch {
     tableReady = false
   }
@@ -86,6 +89,8 @@ export default async function HouseStayPage({
   const thisRow = metrics.find(m => m.month === selectedMonth)
   const prevRow = metrics.find(m => m.month === prevMonth)
   const diff = thisRow && prevRow ? thisRow.revenue - prevRow.revenue : null
+  // 선택한 달 기록이 있을 때만 그 기록의 마지막 저장일(KST)을 기준일로 보여 준다
+  const updatedLabel = thisRow ? formatUpdatedDateKst(updatedAtByMonth.get(selectedMonth), selectedMonth) : null
 
 
   return (
@@ -178,9 +183,19 @@ export default async function HouseStayPage({
 
           {/* 요약 */}
           <div style={{ background: 'linear-gradient(135deg, #0d1a2e 0%, #111828 100%)', border: '0.5px solid #1e3a5f', borderRadius: 20, padding: 20, marginBottom: 16 }}>
-            <p style={{ fontSize: 13, color: '#60a5fa', textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 10 }}>
-              {monthLong(selectedMonth)} 매출
-            </p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+              <p style={{ fontSize: 13, color: '#60a5fa', textTransform: 'uppercase', letterSpacing: 1.5 }}>
+                {monthLong(selectedMonth)} 매출
+              </p>
+              {updatedLabel && (
+                <span
+                  title="이 달 기록을 마지막으로 저장한 날 (한국 시간)"
+                  style={{ fontSize: 11, color: '#60a5fa', background: '#111828', border: '0.5px solid #1e3a5f', borderRadius: 999, padding: '3px 8px', flexShrink: 0, whiteSpace: 'nowrap' }}
+                >
+                  {updatedLabel}
+                </span>
+              )}
+            </div>
             {thisRow ? (
               <>
                 <p style={{ fontSize: 32, fontWeight: 700, color: '#fff', letterSpacing: -1, marginBottom: 4 }}>{formatKRWFull(thisRow.revenue)}</p>

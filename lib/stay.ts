@@ -53,6 +53,24 @@ export function monthLong(month: string) {
   return `${month.slice(0, 4)}년 ${month.slice(5)}월`
 }
 
+/**
+ * DB의 updatedAt(UTC)을 한국 시간(KST = UTC+9) 날짜로 바꿔 "12.19 기준" 형태로 보여 준다.
+ * 서버 타임존(Vercel은 UTC)과 상관없이 UTC+9로 고정 계산한다.
+ * month("2026-12")를 주면 같은 해일 때는 연도를 줄여 "12.19 기준",
+ * 다른 해일 때는 "2026.12.17 기준"처럼 연도를 붙인다.
+ */
+export function formatUpdatedDateKst(updatedAt: Date | string | null | undefined, month?: string): string | null {
+  if (!updatedAt) return null
+  const d = updatedAt instanceof Date ? updatedAt : new Date(updatedAt)
+  if (Number.isNaN(d.getTime())) return null
+  const kst = new Date(d.getTime() + 9 * 60 * 60 * 1000)
+  const year = kst.getUTCFullYear()
+  const monthNum = kst.getUTCMonth() + 1
+  const day = kst.getUTCDate()
+  const sameYear = !!month && Number(month.slice(0, 4)) === year
+  return `${sameYear ? '' : `${year}.`}${monthNum}.${day} 기준`
+}
+
 export function averageOccupancy(data: StayMetricLike[]) {
   const rates = data.map(d => d.occupancyRate).filter((r): r is number => r != null)
   if (rates.length === 0) return null
